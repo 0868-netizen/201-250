@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英文單字挑戰賽 - 全班雲端版</title>
+    <!-- 引入 Tailwind CSS 增加美觀 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f0f4f8; }
+        .letter-card {
+            width: 50px; height: 60px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 2rem; font-weight: bold;
+            border: 2px solid #4a90e2; border-radius: 8px;
+            background: white; cursor: pointer; user-select: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: all 0.2s;
+        }
+        .letter-card.used { opacity: 0.2; pointer-events: none; }
+        .answer-slot {
+            width: 50px; height: 60px;
+            border-bottom: 3px solid #cbd5e0;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 2rem; font-weight: bold; color: #f39c12;
+            cursor: pointer; margin: 0 5px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="loading" class="fixed inset-0 bg-white/90 flex flex-col items-center justify-center z-50">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-4 border-blue-500 mb-4"></div>
+        <p class="text-blue-600 font-bold">正在連線雲端資料庫...</p>
+    </div>
+
+    <!-- 首頁：排行榜 -->
+    <div id="home-screen" class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-2xl text-center hidden">
+        <h1 class="text-3xl font-bold text-blue-600 mb-2">🏆 英文拼字大挑戰</h1>
+        <h2 class="text-xl text-orange-500 mb-6">班級最佳成績榜</h2>
+        
+        <div class="overflow-hidden border rounded-xl mb-6 max-h-[400px] overflow-y-auto">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-blue-500 text-white sticky top-0">
+                    <tr>
+                        <th class="p-3 text-center w-16">#</th>
+                        <th class="p-3">姓名</th>
+                        <th class="p-3 text-center">最佳紀錄</th>
+                    </tr>
+                </thead>
+                <tbody id="leaderboard-body" class="divide-y divide-gray-100"></tbody>
+            </table>
+        </div>
+        
+        <button onclick="goToSetup()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-10 rounded-2xl text-xl transition transform hover:scale-105 shadow-lg">
+            開始挑戰下一頁
+        </button>
+        <p class="text-gray-400 text-xs mt-4">成績將自動儲存於雲端，不同裝置皆可同步</p>
+    </div>
+
+    <!-- 步驟二：選擇姓名 -->
+    <div id="setup-screen" class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-md text-center hidden">
+        <h1 class="text-2xl font-bold text-blue-600 mb-6">你是哪位同學？</h1>
+        <select id="student-select" class="w-full p-4 text-xl border-2 border-gray-200 rounded-xl mb-8 focus:border-blue-500 outline-none">
+            <option value="">-- 請選擇你的姓名 --</option>
+        </select>
+        <div class="flex gap-4">
+            <button onclick="goBackHome()" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold py-3 rounded-xl">回首頁</button>
+            <button onclick="startGame()" class="flex-2 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-xl shadow-md">開始遊戲</button>
+        </div>
+    </div>
+
+    <!-- 步驟三：遊戲中 -->
+    <div id="game-screen" class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-2xl text-center hidden">
+        <div class="flex justify-between items-center mb-4 font-bold text-gray-600">
+            <span>第 <span id="current-idx">1</span> / 50 題</span>
+            <span class="text-blue-500">⏱️ <span id="timer">0</span>s</span>
+        </div>
+        <div class="w-full bg-gray-100 h-2 rounded-full mb-8 overflow-hidden">
+            <div id="progress-fill" class="bg-green-500 h-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+
+        <div id="student-display" class="text-sm text-gray-400 mb-2"></div>
+        <div id="word-hint" class="text-2xl font-bold text-blue-700 mb-8 italic">提示載入中...</div>
+
+        <div id="letters-area" class="flex flex-wrap justify-center gap-3 mb-10 min-h-[70px]"></div>
+        <div id="answer-area" class="flex flex-wrap justify-center mb-8 min-h-[70px]"></div>
+        
+        <div id="msg-box" class="h-8 font-bold text-lg"></div>
+    </div>
+
+    <!-- 步驟四：結算 -->
+    <div id="result-screen" class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-md text-center hidden">
+        <h1 class="text-4xl mb-4">🎉</h1>
+        <h2 class="text-2xl font-bold text-gray-800 mb-2">挑戰完成！</h2>
+        <p id="final-stats" class="text-xl text-blue-600 font-bold mb-6"></p>
+        <div id="save-status" class="text-sm text-green-600 mb-8 animate-pulse">正在同步成績...</div>
+        <button id="back-home-btn" onclick="location.reload()" disabled class="w-full bg-blue-500 disabled:bg-gray-300 text-white font-bold py-4 rounded-xl shadow-lg">
+            回首頁查看最新排名
+        </button>
+    </div>
+
+    <!-- Firebase SDK (模組化引入) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase 配置 (從環境獲取)
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'v4-multiplayer-spelling';
+
+        const studentList = [
+            "黃宥綸", "邱亦謙", "謝文愷", "林致愷", "藍冠傑",
+            "陳炫元", "林祐菖", "林夆錚", "鄭博睿", "蔡喆安",
+            "林軒丞", "羅郁棠", "孫芷娫", "林宥汝", "陳芊芮",
+            "林妍柔", "林思瑩", "李心妤", "黃唯榛", "顏伶恩",
+            "林欣穎", "林千愛", "張詠芯"
+        ];
+
+        const wordPool = [
+            ["jump", "跳躍"], ["juice", "果汁"], ["kick", "踢"], ["knee", "膝蓋"], ["knife", "刀子"],
+            ["kitchen", "廚房"], ["kite", "風箏"], ["lake", "湖泊"], ["late", "遲到"], ["laugh", "笑"],
+            ["lazy", "懶惰的"], ["left", "左邊、剩下的"], ["leg", "腿"], ["like", "喜歡、像"], ["lion", "獅子"],
+            ["library", "圖書館"], ["listen", "聽"], ["livingroom", "客廳"], ["lonely", "孤獨的"], ["lucky", "幸運的"],
+            ["lunch", "午餐"], ["machine", "機器"], ["many", "很多"], ["marker", "麥克筆"], ["math", "數學"],
+            ["medicine", "藥"], ["menu", "菜單"], ["minute", "分鐘"], ["mistake", "錯誤"], ["milk", "牛奶"],
+            ["Moon Festival", "中秋節"], ["Monday", "星期一"], ["monkey", "猴子"], ["morning", "早上"], ["Mother's Day", "母親節"],
+            ["money", "金錢"], ["mountain", "山、山脈"], ["mouse", "老鼠、滑鼠"], ["mouth", "嘴巴"], ["movie", "電影"],
+            ["museum", "博物館"], ["music", "音樂"], ["neck", "頸部、脖子"], ["New Year's Day", "新年"], ["name", "名字"],
+            ["new", "新的"], ["night", "夜晚"], ["noodle", "麵條"], ["notebook", "筆記本"], ["north", "北方"]
+        ].map(i => ({ t: i[0].toLowerCase().replace(/[^a-z]/g, ''), h: i[1] }));
+
+        let user = null, questions = [], curIdx = 0, timer = null, sec = 0, sName = "", guess = [], scores = [];
+
+        // 異步身分驗證初始化 (重要：Firestore 操作前必須完成 Auth)
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Auth Error:", error);
+            }
+        };
+
+        onAuthStateChanged(auth, u => {
+            user = u;
+            if (user) {
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('home-screen').classList.remove('hidden');
+                listenScores();
+            }
+        });
+
+        initAuth();
+
+        // 監聽成績 (確保有 user 才執行)
+        function listenScores() {
+            if (!user) return;
+            const ref = collection(db, 'artifacts', appId, 'public', 'data', 'scores');
+            onSnapshot(ref, snap => {
+                scores = [];
+                snap.forEach(d => scores.push(d.data()));
+                renderLeaderboard();
+            }, error => {
+                console.error("Snapshot Error:", error);
+            });
+        }
+
+        function renderLeaderboard() {
+            const body = document.getElementById('leaderboard-body');
+            const data = studentList.map(name => {
+                const rec = scores.find(s => s.name === name);
+                return { name, time: rec ? rec.time : Infinity };
+            }).sort((a, b) => a.time - b.time);
+
+            body.innerHTML = data.map((s, i) => `
+                <tr class="${i === 0 && s.time !== Infinity ? 'bg-yellow-50 font-bold text-orange-700' : ''}">
+                    <td class="p-3 text-center text-gray-400">${i + 1}</td>
+                    <td class="p-3">${s.name}</td>
+                    <td class="p-3 text-center">${s.time === Infinity ? '--' : s.time + 's'}</td>
+                </tr>
+            `).join('');
+        }
+
+        window.goToSetup = () => {
+            document.getElementById('home-screen').classList.add('hidden');
+            document.getElementById('setup-screen').classList.remove('hidden');
+            const sel = document.getElementById('student-select');
+            if(sel.options.length <= 1) {
+                studentList.sort().forEach(n => {
+                    const o = document.createElement('option');
+                    o.value = n; o.textContent = n; sel.appendChild(o);
+                });
+            }
+        };
+
+        window.goBackHome = () => {
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('home-screen').classList.remove('hidden');
+        };
+
+        window.startGame = () => {
+            const name = document.getElementById('student-select').value;
+            if(!name) return alert("請選擇名字！");
+            sName = name;
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            document.getElementById('student-display').textContent = "挑戰者：" + sName;
+            questions = [...wordPool].sort(() => Math.random() - 0.5);
+            curIdx = 0; sec = 0;
+            timer = setInterval(() => { sec++; document.getElementById('timer').textContent = sec; }, 1000);
+            nextQ();
+        };
+
+        function nextQ() {
+            if(curIdx >= 50) return finish();
+            const q = questions[curIdx];
+            document.getElementById('current-idx').textContent = curIdx + 1;
+            document.getElementById('word-hint').textContent = q.h;
+            document.getElementById('progress-fill').style.width = `${(curIdx/50)*100}%`;
+            document.getElementById('msg-box').textContent = '';
+            guess = [];
+            
+            const lArea = document.getElementById('letters-area');
+            const aArea = document.getElementById('answer-area');
+            lArea.innerHTML = ''; aArea.innerHTML = '';
+
+            [...q.t].sort(() => Math.random() - 0.5).forEach(char => {
+                const d = document.createElement('div');
+                d.className = 'letter-card'; d.textContent = char;
+                d.onclick = () => {
+                    if(d.classList.contains('used')) return;
+                    if(guess.length < q.t.length) {
+                        const slotIdx = guess.length;
+                        guess.push({ char, el: d });
+                        d.classList.add('used');
+                        document.querySelectorAll('.answer-slot')[slotIdx].textContent = char;
+                        check();
+                    }
+                };
+                lArea.appendChild(d);
+            });
+
+            for(let i=0; i<q.t.length; i++) {
+                const s = document.createElement('div');
+                s.className = 'answer-slot';
+                s.onclick = () => {
+                    if(i === guess.length - 1) {
+                        const item = guess.pop();
+                        item.el.classList.remove('used');
+                        s.textContent = '';
+                    }
+                };
+                aArea.appendChild(s);
+            }
+        }
+
+        function check() {
+            const q = questions[curIdx];
+            const currentStr = guess.map(g => g.char).join('');
+            if(currentStr === q.t) {
+                document.getElementById('msg-box').innerHTML = '<span class="text-green-500">✅ 非常好！</span>';
+                setTimeout(() => { curIdx++; nextQ(); }, 400);
+            } else if (currentStr.length === q.t.length) {
+                document.getElementById('msg-box').innerHTML = '<span class="text-red-500">❌ 順序不對</span>';
+            }
+        }
+
+        async function finish() {
+            if (!user) return;
+            clearInterval(timer);
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('final-stats').textContent = `${sec} 秒完成！`;
+            
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'scores', sName);
+                const snap = await getDoc(ref);
+                if(!snap.exists() || sec < snap.data().time) {
+                    await setDoc(ref, { name: sName, time: sec, date: new Date() });
+                    document.getElementById('save-status').textContent = "✅ 已更新個人最佳成績！";
+                } else {
+                    document.getElementById('save-status').textContent = "本次未超越最佳紀錄，繼續加油！";
+                }
+            } catch (e) {
+                console.error("Save Error:", e);
+                document.getElementById('save-status').textContent = "❌ 成績同步失敗";
+            }
+            document.getElementById('back-home-btn').disabled = false;
+        }
+    </script>
+</body>
+</html>
